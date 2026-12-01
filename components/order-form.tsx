@@ -14,6 +14,9 @@ import {
 } from '@prodexy/ui'
 import { Plus, Trash2, ArrowLeft } from 'lucide-react'
 import { supabase } from '@/lib/supabaseClient'
+import { loadOrderBenefit } from '@/features/benefits/client/order-benefit-api'
+import { formatBenefitDate } from '@/features/benefits/domain/benefit'
+import { applyBenefit, findUnpricedService, getCoveredServiceIds, sameServiceIds, type OrderBenefit } from '@/features/benefits/domain/order-benefit'
 import { SearchCombobox } from '@/components/search-combobox'
 
 type ClienteOption = {
@@ -81,6 +84,7 @@ export type OrdemServicoEdit = {
   desconto?: number | null
   responsavel_id?: string | null
   forma_pagamento?: string | null
+  beneficio_servicos?: string[]
   servicos: {
     id?: string
     servico_id: string
@@ -590,10 +594,29 @@ export function OrderForm({
 
   const totalFotos = existingPhotos.length + newFiles.length
 
-  const subtotalServicos = useMemo(
-    () => servicos.reduce((sum, item) => sum + servicoLineTotal(item.valor, item.quantidade), 0),
-    [servicos]
-  )
+  const benefitCustomerId = createClientInline ? '' : clienteId || order?.cliente_id || ''
+  const benefitVehicleId = isNovoVeiculo ? '' : veiculoId || order?.veiculo_id || ''
+  const [benefit, setBenefit] = useState<OrderBenefit | null>(null)
+  const frozenServiceIds = order?.status === 'finalizada' ? order.beneficio_servicos || [] : null
+  const coveredServiceIds = getCoveredServiceIds({
+    serviceIds: [...servicos.map((item) => item.servico_id), novoServicoId].filter(Boolean),
+    benefit,
+    frozenServiceIds,
+  })
+
+  useEffect(() => {
+    setBenefit(null)
+    if (!benefitCustomerId || !benefitVehicleId) return
+
+    let current = true
+    loadOrderBenefit(benefitCustomerId, benefitVehicleId, order?.criado_em || null)
+      .then((result) => { if (current) setBenefit(result) })
+      .catch((err) => console.error('Erro ao consultar benefício:', err))
+    return () => { current = false }
+  }, [benefitCustomerId, benefitVehicleId, order?.criado_em])
+
+  const subtotalServicos = applyBenefit(servicos, coveredServiceIds)
+    .reduce((sum, item) => sum + servicoLineTotal(item.valor, item.quantidade), 0)
   const subtotalProdutos = useMemo(
     () => produtos.reduce((sum, item) => sum + produtoLineTotal(item.valor_unitario, item.quantidade), 0),
     [produtos]
@@ -885,11 +908,12 @@ export function OrderForm({
     setError(null)
 
     const uploadedKeys: string[] = []
+    let benefitOrderId: string | null = null
 
     try {
       const selectedServicoFromDraft = servicosDisponiveis.find((item) => item.id === novoServicoId)
       const selectedProdutoFromDraft = produtosDisponiveis.find((item) => item.id === novoProdutoId)
-      const servicosToPersist = (() => {
+      const servicosInformados = (() => {
         const current = [...servicos]
         if (selectedServicoFromDraft && !current.some((item) => item.servico_id === selectedServicoFromDraft.id)) {
           current.push({
@@ -928,6 +952,28 @@ export function OrderForm({
         if (draft) current.push({ descricao: draft })
         return current
       })()
+
+      // Consulta de novo antes de gravar: outra OS pode ter usado o saldo.
+      let currentBenefit: OrderBenefit | null = null
+      if (!frozenServiceIds && benefitCustomerId && benefitVehicleId) {
+        currentBenefit = await loadOrderBenefit(benefitCustomerId, benefitVehicleId, order?.criado_em || null)
+      }
+      const coveredToPersist = getCoveredServiceIds({
+        serviceIds: servicosInformados.map((item) => item.servico_id),
+        benefit: currentBenefit,
+        frozenServiceIds,
+      })
+      if (!sameServiceIds(coveredToPersist, coveredServiceIds)) {
+        setBenefit(currentBenefit)
+        throw new Error('O benefício deste veículo foi atualizado. Confira os valores e salve novamente.')
+      }
+      const unpriced = status === 'finalizada'
+        ? findUnpricedService(servicosInformados, order?.beneficio_servicos || [], coveredToPersist)
+        : undefined
+      if (unpriced) {
+        throw new Error(`O benefício não está mais disponível para "${unpriced.nome}". Informe o valor do serviço (ou 0).`)
+      }
+      const servicosToPersist = applyBenefit(servicosInformados, coveredToPersist)
 
       const shouldTriggerFinalizationSideEffects =
         status === 'finalizada' && order?.status !== 'finalizada'
@@ -1068,6 +1114,7 @@ export function OrderForm({
         valor_total: subtotalServicosToPersist + subtotalProdutosToPersist,
         valor_final: valorFinalToPersist,
         status,
+        beneficio_servicos: coveredToPersist,
         reclame: reclame.trim() || null,
         relatorio_tecnico: relatorioTecnico.trim() || null,
         observacoes: observacoes.trim() || null,
@@ -1091,6 +1138,7 @@ export function OrderForm({
 
         if (error) throw error
         osId = data.id
+        if (coveredToPersist.length > 0) benefitOrderId = data.id
       }
 
       if (!osId) throw new Error('OS não identificada.')
@@ -1293,6 +1341,15 @@ export function OrderForm({
       onSaved?.()
     } catch (err: any) {
       console.error('Erro ao salvar OS:', err)
+
+      // Uma nova tentativa cria outra OS; libera o uso da que ficou incompleta.
+      if (benefitOrderId) {
+        const { error: releaseError } = await supabase
+          .from('ordens_de_servico')
+          .update({ beneficio_servicos: [] })
+          .eq('id', benefitOrderId)
+        if (releaseError) console.error('Erro ao liberar benefício da OS incompleta:', releaseError)
+      }
 
       for (const key of uploadedKeys) {
         await fetch('/api/delete-image', {
@@ -1605,12 +1662,19 @@ export function OrderForm({
             </Button>
           </div>
 
+          {benefit && !frozenServiceIds && (
+            <p role="status" className="rounded-lg border border-primary/20 bg-primary/5 p-3 text-sm">
+              Benefício ativo: {benefit.remaining} de {benefit.total} disponíveis, válido até {formatBenefitDate(benefit.validUntil)}.
+            </p>
+          )}
+
           <div className="space-y-3">
             {servicos.map((servico, index) => (
               <div key={`${servico.servico_id}-${index}`} className="space-y-3 rounded-lg border bg-background/70 p-3">
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <p className="font-medium">
-                    {servico.nome} x{parseQuantidade(servico.quantidade)}
+                    {servico.nome} x{coveredServiceIds.includes(servico.servico_id) ? 1 : parseQuantidade(servico.quantidade)}
+                    {coveredServiceIds.includes(servico.servico_id) && <span className="ml-2 text-sm text-primary">Grátis pelo benefício</span>}
                   </p>
                   <Button type="button" variant="outline" size="sm" className="gap-2" onClick={() => handleRemoveServico(index)}>
                     <Trash2 className="h-4 w-4" />
@@ -1625,7 +1689,8 @@ export function OrderForm({
                       type="number"
                       min={1}
                       step={1}
-                      value={servico.quantidade}
+                      value={coveredServiceIds.includes(servico.servico_id) ? '1' : servico.quantidade}
+                      disabled={coveredServiceIds.includes(servico.servico_id)}
                       onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
                         updateServico(index, { quantidade: e.target.value })
                       }
@@ -1634,7 +1699,8 @@ export function OrderForm({
                   <div className="space-y-2">
                     <Label>Valor unitário (opcional)</Label>
                     <Input
-                      value={servico.valor}
+                      value={coveredServiceIds.includes(servico.servico_id) ? '0,00' : servico.valor}
+                      disabled={coveredServiceIds.includes(servico.servico_id)}
                       placeholder="Ex.: 120,00"
                       onChange={(e: React.ChangeEvent<HTMLInputElement>) => updateServico(index, { valor: e.target.value })}
                     />

@@ -24,7 +24,7 @@ export type PrintableOrder = {
   acrescimos?: number | null
   desconto?: number | null
   forma_pagamento?: string | null
-  servicos: { id: string; nome: string; valor?: number; quantidade?: number | null; codigo_peca?: string | null; observacao?: string | null }[]
+  servicos: { id: string; nome: string; valor?: number; gratis_beneficio?: boolean; quantidade?: number | null; codigo_peca?: string | null; observacao?: string | null }[]
   produtos?: { id: string; nome: string; marca_modelo?: string | null; valor_unitario?: number; quantidade?: number | null; codigo?: string | null; observacao?: string | null }[]
   diagnosticos: { id: string; descricao: string }[]
   fotos?: { id: string; foto_url: string }[]
@@ -89,11 +89,12 @@ export function buildOrderPrintHtml(order: PrintableOrder, logoUrl?: string) {
       const valorUnitario = Number(item.valor || 0)
       const valorLinha = valorUnitario * quantidade
       const details = [
+        item.gratis_beneficio ? 'Grátis pelo benefício' : '',
         item.codigo_peca ? `Código: ${escapeHtml(item.codigo_peca)}` : '',
         item.observacao ? escapeHtml(item.observacao) : '',
       ].filter(Boolean).join(' | ')
       const detailHtml = details ? `<span class="item-detail">${details}</span>` : ''
-      const priceHtml = valorLinha > 0 ? escapeHtml(formatMoney(valorLinha)) : '-'
+      const priceHtml = item.gratis_beneficio ? 'Grátis' : valorLinha > 0 ? escapeHtml(formatMoney(valorLinha)) : '-'
       return `<tr><td><strong>${escapeHtml(item.nome)}</strong> <span class="quantity">x${quantidade}</span>${detailHtml}</td><td class="money">${priceHtml}</td></tr>`
     }).join('')
     : '<tr><td colspan="2" class="empty-row">Nenhum serviço registrado.</td></tr>'

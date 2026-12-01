@@ -96,7 +96,7 @@
 
   .printMetrics {
     display: grid;
-    grid-template-columns: repeat(6, 1fr);
+    grid-template-columns: repeat(7, 1fr);
     margin: 14px 0;
     border: 1px solid #d8dcd2;
     background: #f5f6f2;

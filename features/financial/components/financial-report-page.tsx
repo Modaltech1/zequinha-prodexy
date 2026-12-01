@@ -22,6 +22,7 @@ import {
   Clock3,
   FileText,
   FilterX,
+  Gift,
   Printer,
   RefreshCw,
   Search,
@@ -359,6 +360,7 @@ function PrintReport({ report }: { report: FinancialReport }) {
         <div><span>Valor final</span><strong>{formatCurrency(report.summary.finalTotal)}</strong></div>
         <div><span>Tíquete médio</span><strong>{formatCurrency(report.summary.averageTicket)}</strong></div>
         <div><span>Mão de obra</span><strong>{formatCurrency(report.summary.laborTotal)}</strong></div>
+        <div><span>Serviços grátis</span><strong>{report.summary.benefitUses}</strong></div>
       </div>
 
       <div className={styles.printColumns}>
@@ -511,6 +513,7 @@ export function FinancialReportPage() {
     { title: 'Valor final', value: formatCurrency(report.summary.finalTotal), description: 'Soma do valor final das OS', icon: CircleDollarSign },
     { title: 'Tíquete médio', value: formatCurrency(report.summary.averageTicket), description: 'Valor final dividido pelo total de OS', icon: Banknote },
     { title: 'Mão de obra', value: formatCurrency(report.summary.laborTotal), description: 'Total informado nas OS filtradas', icon: Wrench },
+    { title: 'Serviços grátis', value: String(report.summary.benefitUses), description: 'Benefícios concedidos nas OS finalizadas do filtro', icon: Gift },
   ] : []
 
   return (

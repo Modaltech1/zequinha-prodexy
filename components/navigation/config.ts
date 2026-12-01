@@ -67,6 +67,11 @@ export function getMenuItems(mode: NavMode): NavItem[] {
             label: 'Ordens de Serviço',
             icon: Receipt,
         },
+        {
+            href: '/colaborador/clientes',
+            label: 'Clientes',
+            icon: Users,
+        },
     ]
 }
 

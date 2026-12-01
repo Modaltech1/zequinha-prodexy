@@ -32,6 +32,7 @@ type OrdemRow = {
   desconto?: number | null
   responsavel_id?: string | null
   forma_pagamento?: string | null
+  beneficio_servicos?: string[] | null
 }
 
 type OrdemServicoItemRow = {
@@ -359,6 +360,7 @@ export function OrderEditorPage({
         desconto: row.desconto == null ? 0 : Number(row.desconto),
         responsavel_id: row.responsavel_id || null,
         forma_pagamento: row.forma_pagamento || null,
+        beneficio_servicos: row.beneficio_servicos || [],
         servicos: ((serviceRowsRes.data as OrdemServicoItemRow[]) || []).map((item) => ({
           id: item.id,
           servico_id: item.servico_id,

@@ -42,7 +42,7 @@ export default function Page() {
     setLoading(true)
 
     const [servicosRes, ordemServicosRes] = await Promise.all([
-      supabase.from('servicos').select('id, nome, is_periodico, periodicidade_meses').order('nome', { ascending: true }),
+      supabase.from('servicos').select('id, nome, is_periodico, periodicidade_meses, participa_beneficio').order('nome', { ascending: true }),
       supabase.from('ordem_servicos').select('servico_id'),
     ])
 
@@ -215,6 +215,7 @@ export default function Page() {
                     ) : (
                       <Badge variant="secondary">Não periódico</Badge>
                     )}
+                    {servico.participa_beneficio && <Badge>Faz parte do benefício</Badge>}
                   </div>
                   <p className="text-sm text-muted-foreground">{usageByService[servico.id] || 0} vínculo(s) em ordens de serviço</p>
                 </div>

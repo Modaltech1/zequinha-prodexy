@@ -55,6 +55,7 @@ type OrdemRow = {
   desconto?: number | null
   responsavel_id?: string | null
   forma_pagamento?: string | null
+  beneficio_servicos?: string[] | null
 }
 
 type Cliente = {
@@ -142,7 +143,7 @@ type Feedback = { type: 'success' | 'error'; message: string }
 
 const ACTIVE_ORDER_STATUSES = ['agendada', 'aberta', 'em_andamento']
 const ORDER_SELECT =
-  'id,numero,cliente_id,veiculo_id,veiculo_placa,veiculo_marca,veiculo_modelo,veiculo_ano,veiculo_cor,veiculo_tem_seguro,valor_total,valor_final,status,reclame,relatorio_tecnico,observacoes,criado_em,atualizado_em,km_entrada,mao_de_obra,acrescimos,desconto,responsavel_id,forma_pagamento' as const
+  'id,numero,cliente_id,veiculo_id,veiculo_placa,veiculo_marca,veiculo_modelo,veiculo_ano,veiculo_cor,veiculo_tem_seguro,valor_total,valor_final,status,reclame,relatorio_tecnico,observacoes,criado_em,atualizado_em,km_entrada,mao_de_obra,acrescimos,desconto,responsavel_id,forma_pagamento,beneficio_servicos' as const
 
 function getPeriodRange(filter: PeriodFilter) {
   if (filter === 'todos') return null
@@ -431,6 +432,7 @@ export function OrdersPage({
       is_periodico: services[item.servico_id]?.is_periodico,
       periodicidade_meses: services[item.servico_id]?.periodicidade_meses,
       valor: Number(item.valor || 0),
+      gratis_beneficio: (order.beneficio_servicos || []).includes(item.servico_id),
       quantidade: item.quantidade == null ? 1 : Number(item.quantidade),
       codigo_peca: item.codigo_peca || null,
       observacao: item.observacao || null,

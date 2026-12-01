@@ -24,6 +24,7 @@ export type ServicoRow = {
   nome: string
   is_periodico?: boolean | null
   periodicidade_meses?: number | null
+  participa_beneficio?: boolean | null
 }
 
 interface ServicoDialogProps {
@@ -39,11 +40,13 @@ export function ServicoDialog({ open, onOpenChange, servico, onSaved }: ServicoD
   const [nome, setNome] = useState('')
   const [isPeriodico, setIsPeriodico] = useState(false)
   const [periodicidadeMeses, setPeriodicidadeMeses] = useState('')
+  const [participaBeneficio, setParticipaBeneficio] = useState(false)
 
   useEffect(() => {
     setNome(servico?.nome || '')
     setIsPeriodico(Boolean(servico?.is_periodico))
     setPeriodicidadeMeses(servico?.periodicidade_meses ? String(servico.periodicidade_meses) : '')
+    setParticipaBeneficio(Boolean(servico?.participa_beneficio))
     setError(null)
   }, [servico, open])
 
@@ -66,6 +69,7 @@ export function ServicoDialog({ open, onOpenChange, servico, onSaved }: ServicoD
         valor: 0,
         is_periodico: isPeriodico,
         periodicidade_meses: isPeriodico ? meses : null,
+        participa_beneficio: participaBeneficio,
       }
 
       if (servico) {
@@ -136,6 +140,22 @@ export function ServicoDialog({ open, onOpenChange, servico, onSaved }: ServicoD
                 onChange={(e: React.ChangeEvent<HTMLInputElement>) => setPeriodicidadeMeses(e.target.value)}
               />
             </div>
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="participa_beneficio">Faz parte do benefício?</Label>
+            <Select value={participaBeneficio ? 'sim' : 'nao'} onValueChange={(value: string) => setParticipaBeneficio(value === 'sim')}>
+              <SelectTrigger id="participa_beneficio" aria-describedby="participa_beneficio_ajuda">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="nao">Não</SelectItem>
+                <SelectItem value="sim">Sim</SelectItem>
+              </SelectContent>
+            </Select>
+            <p id="participa_beneficio_ajuda" className="text-sm text-muted-foreground">
+              Serviços marcados serão gratuitos para veículos com benefício ativo.
+            </p>
           </div>
 
           <DialogFooter className="gap-2 border-t pt-4 sm:justify-end [&>button]:w-full [&>button]:sm:w-auto">

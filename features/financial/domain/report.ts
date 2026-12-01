@@ -37,6 +37,7 @@ export type FinancialLineItem = {
   name: string
   quantity: number
   total: number
+  isBenefit?: boolean
 }
 
 export type FinancialProductLineItem = FinancialLineItem & {
@@ -77,6 +78,7 @@ export type FinancialSummary = {
   openOrders: number
   cancelledOrders: number
   uniqueCustomers: number
+  benefitUses: number
   serviceTotal: number
   productTotal: number
   baseTotal: number
@@ -324,6 +326,9 @@ export function summarizeFinancialOrders(orders: FinancialOrder[]): {
     openOrders: orders.filter((order) => ACTIVE_STATUSES.has(order.status)).length,
     cancelledOrders: orders.filter((order) => order.status === 'cancelada').length,
     uniqueCustomers,
+    benefitUses: orders
+      .filter((order) => order.status === 'finalizada')
+      .reduce((total, order) => total + order.services.filter((item) => item.isBenefit).length, 0),
     serviceTotal: sum(orders, 'serviceTotal'),
     productTotal: sum(orders, 'productTotal'),
     baseTotal: sum(orders, 'baseTotal'),

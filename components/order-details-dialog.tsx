@@ -96,7 +96,7 @@ export function OrderDetailsDialog({
                 return (
                 <div key={item.id} className="rounded-lg border p-3">
                   <p className="font-medium">{item.nome} x{quantidade}</p>
-                  <p className="text-sm text-muted-foreground">Valor: R$ {valorLinha.toFixed(2)}</p>
+                  <p className="text-sm text-muted-foreground">{item.gratis_beneficio ? 'Grátis pelo benefício' : `Valor: R$ ${valorLinha.toFixed(2)}`}</p>
                   {item.codigo_peca && <p className="text-sm text-muted-foreground">Código peça: {item.codigo_peca}</p>}
                   {item.observacao && <p className="text-sm text-muted-foreground">Obs: {item.observacao}</p>}
                 </div>

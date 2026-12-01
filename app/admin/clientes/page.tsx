@@ -3,6 +3,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import {
+    Badge,
     Button,
     Card,
     CardContent,
@@ -23,12 +24,15 @@ import {
     Filter,
     Cake,
     ClipboardCheck,
+    Gift,
 } from 'lucide-react'
 import { AdminPage, AdminPageHeader } from '@/components/admin-page'
 import { CustomerDialog } from '@/components/customer-dialog'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { ListPagination } from '@/components/list-pagination'
 import { ListFilterGroup, ListSearch, ListState, ListToolbar } from '@/components/list-toolbar'
+import { loadActiveBenefitCustomerIds } from '@/features/benefits/client/benefit-api'
+import { BenefitDialog } from '@/features/benefits/components/benefit-dialog'
 import { supabase } from '@/lib/supabaseClient'
 
 type BirthdayFilter =
@@ -38,6 +42,7 @@ type BirthdayFilter =
     | 'birthday-next-month'
     | 'birthday-next-30-days'
     | 'without-birthday'
+    | 'benefit-active'
 
 type SortOption =
     | 'name'
@@ -92,6 +97,8 @@ export default function Page() {
     const [error, setError] = useState<string | null>(null)
     const [success, setSuccess] = useState<string | null>(null)
     const [customerToDelete, setCustomerToDelete] = useState<Customer | null>(null)
+    const [activeBenefitIds, setActiveBenefitIds] = useState<Set<string>>(new Set())
+    const [benefitCustomer, setBenefitCustomer] = useState<Customer | null>(null)
     const [deleteLoading, setDeleteLoading] = useState(false)
 
     const loadCustomers = async () => {
@@ -149,6 +156,14 @@ export default function Page() {
             }))
 
             setCustomers(mapped)
+
+            // Falha nos benefícios não impede o uso do cadastro de clientes.
+            try {
+                setActiveBenefitIds(await loadActiveBenefitCustomerIds())
+            } catch (benefitError) {
+                console.error('Erro ao carregar benefícios ativos', benefitError)
+                setError('Os clientes foram carregados, mas não foi possível consultar os benefícios ativos.')
+            }
         } catch (err: any) {
             console.error('Erro ao carregar clientes', err)
             setError('Erro ao carregar clientes. Tente novamente.')
@@ -195,6 +210,7 @@ export default function Page() {
                 if (filterType === 'birthday-current-month') return isBirthdayInMonth(customer.nascimento, 0)
                 if (filterType === 'birthday-next-month') return isBirthdayInMonth(customer.nascimento, 1)
                 if (filterType === 'birthday-next-30-days') return isBirthdayInNextDays(customer.nascimento, 30)
+                if (filterType === 'benefit-active') return activeBenefitIds.has(customer.id)
                 if (filterType === 'without-birthday') return !customer.nascimento
 
                 return true
@@ -233,7 +249,7 @@ export default function Page() {
 
                 return a.nome.localeCompare(b.nome)
             })
-    }, [customers, searchTerm, filterType, sortBy])
+    }, [customers, searchTerm, filterType, sortBy, activeBenefitIds])
 
     const birthdaysInSelectedFilter = useMemo(() => {
         return filteredCustomers.filter((customer) => Boolean(customer.nascimento)).length
@@ -286,7 +302,7 @@ export default function Page() {
             await loadCustomers()
         } catch (err: any) {
             console.error('Erro ao excluir cliente', err)
-            setError('Erro ao excluir cliente. Ele pode ter ordens de serviço vinculadas. Se preferir, mantenha o cadastro e apenas pare de utilizá-lo.')
+            setError('Erro ao excluir cliente. Ele pode ter ordens de serviço ou benefícios vinculados. Se preferir, mantenha o cadastro e apenas pare de utilizá-lo.')
         } finally {
             setDeleteLoading(false)
         }
@@ -376,6 +392,7 @@ export default function Page() {
                                     <SelectItem value="birthday-next-month">Aniversariantes do próximo mês</SelectItem>
                                     <SelectItem value="birthday-next-30-days">Próximos 30 dias</SelectItem>
                                     <SelectItem value="without-birthday">Sem aniversário cadastrado</SelectItem>
+                                    <SelectItem value="benefit-active">Com benefício ativo</SelectItem>
                                 </SelectContent>
                             </Select>
 
@@ -421,6 +438,7 @@ export default function Page() {
                                     <div className="flex flex-1 items-start gap-4">
                                         <div className="min-w-0 flex-1 space-y-2">
                                             <h3 className="text-base font-semibold leading-tight text-foreground">{customer.nome}</h3>
+                                            {activeBenefitIds.has(customer.id) && <Badge variant="secondary">Benefício ativo</Badge>}
 
                                             <div className="grid gap-1.5 text-sm text-muted-foreground sm:grid-cols-2 xl:grid-cols-3">
                                                 {customer.telefone && (
@@ -469,6 +487,10 @@ export default function Page() {
                                     </div>
 
                                     <div className="flex gap-2 self-stretch sm:self-auto lg:ml-4 [&>button]:flex-1 [&>button]:sm:flex-none">
+                                        <Button variant="outline" size="sm" className="gap-2" onClick={() => setBenefitCustomer(customer)}>
+                                            <Gift className="h-4 w-4" /> Benefício
+                                        </Button>
+
                                         <Button variant="outline" size="sm" onClick={() => handleEdit(customer)}>
                                             <Pencil className="h-4 w-4" />
                                         </Button>
@@ -501,6 +523,13 @@ export default function Page() {
                 onOpenChange={setIsDialogOpen}
                 customer={editingCustomer}
                 onSaved={loadCustomers}
+            />
+
+            <BenefitDialog
+                customer={benefitCustomer}
+                canCancel
+                onClose={() => setBenefitCustomer(null)}
+                onCustomerChanged={loadCustomers}
             />
 
             <ConfirmDialog

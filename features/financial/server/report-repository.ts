@@ -35,6 +35,7 @@ type OrderRow = {
   forma_pagamento: string | null
   status: string | null
   criado_em: string
+  beneficio_servicos: string[] | null
 }
 
 type CustomerRow = { id: string; nome: string | null }
@@ -117,7 +118,7 @@ async function loadOrderRows(
     let query = supabase
       .from('ordens_de_servico')
       .select(
-        'id,numero,cliente_id,responsavel_id,veiculo_placa,veiculo_marca,veiculo_modelo,valor_total,valor_final,mao_de_obra,acrescimos,desconto,forma_pagamento,status,criado_em'
+        'id,numero,cliente_id,responsavel_id,veiculo_placa,veiculo_marca,veiculo_modelo,valor_total,valor_final,mao_de_obra,acrescimos,desconto,forma_pagamento,status,criado_em,beneficio_servicos'
       )
       .order('criado_em', { ascending: true })
       .range(offset, offset + QUERY_PAGE_SIZE - 1)
@@ -316,7 +317,7 @@ function buildVehicleLabel(order: OrderRow): string {
 
 function buildItemsLabel(services: FinancialLineItem[], products: FinancialProductLineItem[]): string {
   const labels = [
-    ...services.map((item) => `${item.quantity}x ${item.name}`),
+    ...services.map((item) => `${item.quantity}x ${item.name}${item.isBenefit ? ' (grátis pelo benefício)' : ''}`),
     ...products.map((item) => `${item.quantity}x ${item.code ? `${item.code} · ` : ''}${item.name}`),
   ]
   return labels.length > 0 ? labels.join('; ') : 'Sem itens vinculados'
@@ -356,7 +357,10 @@ export async function loadFinancialReport(input: {
   const responsibleNames = new Map(responsibles.map((responsible) => [responsible.id, responsible.label]))
 
   const orders = orderResult.rows.map<FinancialOrder>((row) => {
-    const services = servicesByOrder.get(row.id) || []
+    const services = (servicesByOrder.get(row.id) || []).map((item) => ({
+      ...item,
+      isBenefit: (row.beneficio_servicos || []).includes(item.id),
+    }))
     const products = productsByOrder.get(row.id) || []
     return {
       id: row.id,
